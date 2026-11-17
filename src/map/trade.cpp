@@ -41,6 +41,20 @@ namespace tmwa
 {
 namespace map
 {
+// Forgets what a player had put into a trade offer. Only for a player that
+// has no open trade: nothing was handed to the client, so nothing to give back.
+static
+void trade_clear_offer(dumb_ptr<map_session_data> sd)
+{
+    for (int trade_i = 0; trade_i < TRADE_MAX; trade_i++)
+    {
+        sd->deal_item_index[trade_i] = IOff2::from(0);
+        sd->deal_item_amount[trade_i] = 0;
+    }
+    sd->deal_zeny = 0;
+    sd->deal_locked = 0;
+}
+
 /*==========================================
  * 取引要請を相手に送る
  *------------------------------------------
@@ -83,8 +97,13 @@ void trade_traderequest(dumb_ptr<map_session_data> sd, BlockId target_id)
             }
             else if (sd != target_sd)
             {
+                // Every trade starts with empty offers.
+                trade_clear_offer(sd);
+                trade_clear_offer(target_sd);
                 target_sd->trade_partner = sd->status_key.account_id;
                 sd->trade_partner = target_sd->status_key.account_id;
+                sd->trade_pending = 1;
+                target_sd->trade_pending = 2;
                 clif_traderequest(target_sd, sd->status_key.name);
             }
         }
@@ -104,15 +123,27 @@ void trade_tradeack(dumb_ptr<map_session_data> sd, int type)
     dumb_ptr<map_session_data> target_sd;
     nullpo_retv(sd);
 
-    if ((target_sd = map_id2sd(account_to_block(sd->trade_partner))) != nullptr)
+    // Only the player who was asked answers, and only while the request waits:
+    // 3 accepts, 4 declines. Anything else is ignored: the requester answering
+    // for the other player, a second answer, an answer during an open trade
+    // (which used to end it while leaving the offers behind for a later trade),
+    // or any other type.
+    if (sd->trade_pending != 2 || (type != 3 && type != 4))
+        return;
+
+    if ((target_sd = map_id2sd(account_to_block(sd->trade_partner))) != nullptr
+        && target_sd->trade_partner == sd->status_key.account_id
+        && target_sd->trade_pending == 1)
     {
         clif_tradestart(target_sd, type);
         clif_tradestart(sd, type);
+        sd->trade_pending = 0;
+        target_sd->trade_pending = 0;
         if (type == 4)
-        {                       // Cancel
-            sd->deal_locked = 0;
+        {                       // Decline: nothing of the request stays
+            trade_clear_offer(sd);
             sd->trade_partner = AccountId();
-            target_sd->deal_locked = 0;
+            trade_clear_offer(target_sd);
             target_sd->trade_partner = AccountId();
         }
         if (sd->npc_id)
@@ -141,7 +172,7 @@ void trade_tradeadditem(dumb_ptr<map_session_data> sd, IOff2 index, int amount)
     nullpo_retv(sd);
 
     if (((target_sd = map_id2sd(account_to_block(sd->trade_partner))) != nullptr)
-        && (sd->deal_locked < 1))
+        && (sd->deal_locked < 1) && !sd->trade_pending)
     {
         if (!index.ok())
         {
@@ -272,6 +303,9 @@ void trade_tradeok(dumb_ptr<map_session_data> sd)
 
     nullpo_retv(sd);
 
+    if (sd->trade_pending)
+        return;                 // the request has not been accepted yet
+
     for (trade_i = 0; trade_i < TRADE_MAX; trade_i++)
     {
         IOff2 index = sd->deal_item_index[trade_i];
@@ -344,8 +378,10 @@ void trade_tradecancel(dumb_ptr<map_session_data> sd)
         }
         sd->deal_locked = 0;
         sd->trade_partner = AccountId();
+        sd->trade_pending = 0;
         target_sd->deal_locked = 0;
         target_sd->trade_partner = AccountId();
+        target_sd->trade_pending = 0;
         clif_tradecancelled(sd);
         clif_tradecancelled(target_sd);
     }
@@ -361,6 +397,9 @@ void trade_tradecommit(dumb_ptr<map_session_data> sd)
     int trade_i;
 
     nullpo_retv(sd);
+
+    if (sd->trade_pending)
+        return;                 // the request has not been accepted yet
 
     if ((target_sd = map_id2sd(account_to_block(sd->trade_partner))) != nullptr)
     {
