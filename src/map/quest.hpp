@@ -37,6 +37,9 @@ struct quest_data
     VarName quest_vr;
     int quest_shift;
     int quest_mask;
+
+    int get(int packed) const;
+    int set(int packed, int value) const;
 };
 Option<Borrowed<quest_data>> questdb_searchname(VarName name);
 bool quest_readdb(ZString filename);

@@ -18,6 +18,7 @@
 //    You should have received a copy of the GNU General Public License
 //    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#include <cassert>
 #include <set>
 
 #include "../strings/astring.hpp"
@@ -43,6 +44,21 @@ namespace tmwa
 {
 namespace map
 {
+int quest_data::get(int packed) const
+{
+    const int shift = quest_shift * quest_mask;
+    const int mask = ((1 << quest_mask) - 1) << shift;
+    return (packed & mask) >> shift;
+}
+
+int quest_data::set(int packed, int value) const
+{
+    const int shift = quest_shift * quest_mask;
+    const int max_value = (1 << quest_mask) - 1;
+    assert(max_value >= value);
+    return (packed & ~(max_value << shift)) | (value << shift);
+}
+
 Option<Borrowed<quest_data>> questdb_searchname(VarName name)
 {
     return quest_db.search(name);
