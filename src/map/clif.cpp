@@ -5381,7 +5381,7 @@ void clif_sendallquest(dumb_ptr<map_session_data> sd)
         {
             if (sd->status.global_reg[i].str == quest.quest_vr)
             {
-                int val = ((sd->status.global_reg[i].value & (((1 << quest.quest_mask) - 1) << (quest.quest_shift * quest.quest_mask))) >> (quest.quest_shift * quest.quest_mask));
+                int val = quest.get(sd->status.global_reg[i].value);
                 Packet_Repeat<0x0215> info;
                 info.variable = unwrap<QuestId>(quest.questid);
                 info.value = val;
