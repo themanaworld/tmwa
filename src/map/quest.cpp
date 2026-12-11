@@ -18,7 +18,7 @@
 //    You should have received a copy of the GNU General Public License
 //    along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-#include <algorithm>
+#include <set>
 
 #include "../strings/astring.hpp"
 #include "../strings/zstring.hpp"
@@ -43,45 +43,9 @@ namespace tmwa
 {
 namespace map
 {
-// Function declarations
-
-static
-void questdb_searchname_sub(Borrowed<struct quest_data> quest, VarName str, Borrowed<Option<Borrowed<struct quest_data>>> dst)
+Option<Borrowed<quest_data>> questdb_searchname(VarName name)
 {
-    if (quest->quest_var == str)
-        *dst = Some(quest);
-}
-
-Option<Borrowed<struct quest_data>> questdb_searchname(XString str_)
-{
-    VarName str = stringish<VarName>(str_);
-    if (XString(str) != str_)
-        return None;
-    Option<P<struct quest_data>> quest = None;
-    for (auto& pair : quest_db)
-        questdb_searchname_sub(borrow(pair.second), str, borrow(quest));
-    return quest;
-}
-
-Borrowed<struct quest_data> questdb_search(QuestId questid)
-{
-    Option<P<struct quest_data>> id_ = quest_db.search(questid);
-    OMATCH_BEGIN_SOME (id, id_)
-    {
-        return id;
-    }
-    OMATCH_END ();
-
-    P<struct quest_data> id = quest_db.init(questid);
-
-    id->questid = questid;
-
-    return id;
-}
-
-Option<Borrowed<struct quest_data>> questdb_exists(QuestId questid)
-{
-    return quest_db.search(questid);
+    return quest_db.search(name);
 }
 
 bool quest_readdb(ZString filename)
@@ -92,6 +56,13 @@ bool quest_readdb(ZString filename)
     {
         PRINTF("can't read %s\n"_fmt, filename);
         return false;
+    }
+
+    std::set<QuestId> public_ids;
+    for (const auto& pair : quest_db)
+    {
+        if (pair.second.questid)
+            public_ids.insert(pair.second.questid);
     }
 
     int ln = 0;
@@ -119,13 +90,22 @@ bool quest_readdb(ZString filename)
 
                 quest_data qdv {};
                 qdv.questid = quest.questid.data;
-                qdv.quest_var = quest.quest_var.data;
                 qdv.quest_vr = quest.quest_vr.data;
                 qdv.quest_shift = quest.quest_shift.data;
                 qdv.quest_mask = quest.quest_mask.data;
 
-                Borrowed<struct quest_data> id = questdb_search(qdv.questid);
-                *id = std::move(qdv);
+                VarName name = quest.quest_var.data;
+                if (quest_db.search(name).is_some())
+                {
+                    PRINTF("%s: duplicate quest CommonVar %s\n"_fmt, filename, name);
+                    return false;
+                }
+                if (qdv.questid && !public_ids.insert(qdv.questid).second)
+                {
+                    PRINTF("%s: duplicate public quest ID %u\n"_fmt, filename, unwrap<QuestId>(qdv.questid));
+                    return false;
+                }
+                quest_db.insert(name, std::move(qdv));
             }
         }
         MATCH_END ();

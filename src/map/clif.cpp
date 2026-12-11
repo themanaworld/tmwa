@@ -5372,16 +5372,18 @@ void clif_sendallquest(dumb_ptr<map_session_data> sd)
     std::vector<Packet_Repeat<0x0215>> repeat_215;
 
     assert (sd->status.global_reg_num <= GLOBAL_REG_NUM);
-    for (QuestId q = wrap<QuestId>(0); q < wrap<QuestId>(-1); q = next(q))
+    for (const auto& pair : quest_db)
     {
-        P<struct quest_data> quest_data_ = TRY_UNWRAP(questdb_exists(q), continue);
+        const quest_data& quest = pair.second;
+        if (!quest.questid)
+            continue;
         for (i = 0; i < sd->status.global_reg_num; i++)
         {
-            if (sd->status.global_reg[i].str == quest_data_->quest_vr)
+            if (sd->status.global_reg[i].str == quest.quest_vr)
             {
-                int val = ((sd->status.global_reg[i].value & (((1 << quest_data_->quest_mask) - 1) << (quest_data_->quest_shift * quest_data_->quest_mask))) >> (quest_data_->quest_shift * quest_data_->quest_mask));
+                int val = ((sd->status.global_reg[i].value & (((1 << quest.quest_mask) - 1) << (quest.quest_shift * quest.quest_mask))) >> (quest.quest_shift * quest.quest_mask));
                 Packet_Repeat<0x0215> info;
-                info.variable = unwrap<QuestId>(quest_data_->questid);
+                info.variable = unwrap<QuestId>(quest.questid);
                 info.value = val;
                 repeat_215.push_back(info);
                 break;
@@ -5395,7 +5397,7 @@ void clif_sendallquest(dumb_ptr<map_session_data> sd)
 
 void clif_sendquest(dumb_ptr<map_session_data> sd, QuestId questid, int value)
 {
-    if (!sd)
+    if (!questid || !sd)
         return;
 
     if (!sd->sess)

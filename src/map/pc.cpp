@@ -4527,17 +4527,12 @@ int pc_readglobalreg(dumb_ptr<map_session_data> sd, VarName reg)
     int quest_shift = 0;
     int quest_mask = 0;
     nullpo_retz(sd);
-    QuestId questid;
-    XString var = reg;
-    VarName vr;
 
     assert (sd->status.global_reg_num <= GLOBAL_REG_NUM);
-    Option<P<struct quest_data>> quest_data_ = questdb_searchname(var);
+    Option<P<struct quest_data>> quest_data_ = questdb_searchname(reg);
     OMATCH_BEGIN_SOME(quest_data, quest_data_)
     {
-        questid = quest_data->questid;
         reg = quest_data->quest_vr;
-        vr = quest_data->quest_var;
         quest_shift = quest_data->quest_shift;
         quest_mask = quest_data->quest_mask;
     }
@@ -4546,7 +4541,7 @@ int pc_readglobalreg(dumb_ptr<map_session_data> sd, VarName reg)
     {
         if (sd->status.global_reg[i].str == reg)
         {
-            if (questid)
+            if (quest_data_.is_some())
             {
                 return ((sd->status.global_reg[i].value & (((1 << quest_mask) - 1) << (quest_shift * quest_mask))) >> (quest_shift * quest_mask));
             }
@@ -4573,8 +4568,6 @@ int pc_setglobalreg(dumb_ptr<map_session_data> sd, VarName reg, int val)
     int bitval = val;
     nullpo_retz(sd);
     QuestId questid;
-    XString var = reg;
-    VarName vr;
 
     //PC_DIE_COUNTERがスクリプトなどで変更された時の処理 | What to do when the PC_DIE_COUNTER is changed by script, etc.
     if (reg == stringish<VarName>("PC_DIE_COUNTER"_s) && sd->die_counter != val)
@@ -4582,12 +4575,11 @@ int pc_setglobalreg(dumb_ptr<map_session_data> sd, VarName reg, int val)
         sd->die_counter = val;
         pc_calcstatus(sd, CalcStatusKind::NORMAL_RECALC);
     }
-    Option<P<struct quest_data>> quest_data_ = questdb_searchname(var);
+    Option<P<struct quest_data>> quest_data_ = questdb_searchname(reg);
     OMATCH_BEGIN_SOME(quest_data, quest_data_)
     {
         questid = quest_data->questid;
         reg = quest_data->quest_vr;
-        vr = quest_data->quest_var;
         quest_shift = quest_data->quest_shift;
         quest_mask = quest_data->quest_mask;
         assert (((1 << quest_mask) - 1) >= val);
@@ -4600,7 +4592,7 @@ int pc_setglobalreg(dumb_ptr<map_session_data> sd, VarName reg, int val)
         {
             if (sd->status.global_reg[i].str == reg)
             {
-                if (questid)
+                if (quest_data_.is_some())
                 {
                     bitval = ((sd->status.global_reg[i].value & ~(((1 << quest_mask) - 1) << (quest_shift * quest_mask))) | (val << (quest_shift * quest_mask)));
                     clif_sendquest(sd, questid, val);
@@ -4621,7 +4613,7 @@ int pc_setglobalreg(dumb_ptr<map_session_data> sd, VarName reg, int val)
     {
         if (sd->status.global_reg[i].str == reg)
         {
-            if (questid)
+            if (quest_data_.is_some())
             {
                 bitval = ((sd->status.global_reg[i].value & ~(((1 << quest_mask) - 1) << (quest_shift * quest_mask))) | (val << (quest_shift * quest_mask)));
                 clif_sendquest(sd, questid, val);
@@ -4633,7 +4625,7 @@ int pc_setglobalreg(dumb_ptr<map_session_data> sd, VarName reg, int val)
     if (sd->status.global_reg_num < GLOBAL_REG_NUM)
     {
         sd->status.global_reg[i].str = reg;
-        if (questid)
+        if (quest_data_.is_some())
         {
             // Do not read the slot's old value: a variable deleted earlier
             // may have left its value behind in it.
