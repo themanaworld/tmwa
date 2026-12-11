@@ -49,7 +49,7 @@ namespace tmwa
         int chrif_state;
         std::map<MapName, RString> resnametable;
         Map<ItemNameId, item_data> item_db;
-        Map<QuestId, quest_data> quest_db;
+        Map<VarName, quest_data> quest_db;
 
         std::array<AuthFifoEntry, 256> auth_fifo;
         decltype(auth_fifo)::iterator auth_fifo_iter = auth_fifo.begin();

@@ -33,19 +33,12 @@ namespace map
 constexpr int MAX_QUEST_DB (60355+1);
 struct quest_data
 {
-    QuestId questid;
-    VarName quest_var;
+    QuestId questid; // Zero aliases are server-only.
     VarName quest_vr;
     int quest_shift;
     int quest_mask;
 };
-inline
-Option<Borrowed<struct quest_data>> questdb_searchname(VarName) = delete;
-Option<Borrowed<struct quest_data>> questdb_searchname(XString quest_var);
-Borrowed<struct quest_data> questdb_search(QuestId questid);
-Option<Borrowed<struct quest_data>> questdb_exists(QuestId questid);
-
-// get quest var by quest name / mask / bit
+Option<Borrowed<quest_data>> questdb_searchname(VarName name);
 bool quest_readdb(ZString filename);
 } // namespace map
 } // namespace tmwa
