@@ -1268,29 +1268,16 @@ void builtin_foreach(ScriptState *st)
     x1 = conv_num(st, &AARG(4));
     y1 = conv_num(st, &AARG(5));
     ZString event_ = ZString(conv_str(st, &AARG(6)));
-    BL block_type;
     NpcEvent event;
     extract(event_, &event);
 
     P<map_local> m = TRY_UNWRAP(map_mapname2mapid(mapname), return);
 
-    switch (bl_num)
-    {
-        case 0:
-            block_type = BL::PC;
-            break;
-        case 1:
-            block_type = BL::NPC;
-            break;
-        case 2:
-            block_type = BL::MOB;
-            break;
-        case 3:
-            block_type = BL::NUL;
-            break;
-        default:
-            return;
-    }
+    if (bl_num < static_cast<int>(BL::NUL) || bl_num > static_cast<int>(BL::ITEM))
+        return;
+
+    BL block_type = static_cast<BL>(bl_num);
+
     if (HARG(7))
         sd = map_id_is_player(wrap<BlockId>(conv_num(st, &AARG(7))));
     else if (st->rid)
