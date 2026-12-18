@@ -66,6 +66,15 @@ bool pc_isinvisible_to_mobs(dumb_ptr<map_session_data> sd)
     return bool(sd->status.option & Opt0::HIDEMOB);
 }
 inline
+bool pc_isinvisible_to(dumb_ptr<map_session_data> sd,
+        dumb_ptr<block_list> bl)
+{
+    auto md = bl->is_mob();
+    return pc_isinvisible(sd)
+        || (md && pc_isinvisible_to_mobs(sd)
+            && !bool(md->mode & MobMode::SUMMONED));
+}
+inline
 bool pc_is90overweight(dumb_ptr<map_session_data> sd)
 {
     return sd->weight*10 >= sd->max_weight*9;

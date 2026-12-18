@@ -2896,6 +2896,9 @@ void pc_attack_timer(TimerData *, tick_t tick, BlockId id)
     if (bl == nullptr || bl->bl_prev == nullptr)
         return;
 
+    if (pc_isinvisible_to(sd, bl))
+        return;
+
     if (bl->bl_type == BL::PC && pc_isdead(bl->is_player()))
         return;
 

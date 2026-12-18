@@ -4367,8 +4367,7 @@ RecvResult clif_parse_ActionRequest(Session *s, dumb_ptr<map_session_data> sd)
     {
         case DamageType::NORMAL:
         case DamageType::CONTINUOUS:
-            if (bool(sd->status.option & Opt0::HIDE))
-                return rv;
+
             if (!battle_config.skill_delay_attack_enable)
             {
                 if (tick < sd->canact_tick)
