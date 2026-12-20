@@ -5763,7 +5763,8 @@ def build_context():
         pre=[HUMAN],
         post=[0x2b18],
         desc='''
-            Request to move a character to another account.
+            Sent by the map server after the character's final save on logout,
+            requesting to move the character to another account.
         ''',
     )
     char_map.s(0x2b18, 'set character account result',

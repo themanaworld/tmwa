@@ -1864,14 +1864,14 @@ void parse_frommap(Session *ms)
                 if (rv != RecvResult::Complete)
                     break;
 
-                // The key (account, slot, name) is owned by the char server
-                // and may have changed while the character was online (see
-                // 0x2b17), so only match on the char id and keep the key.
+                AccountId aid = payload.account_id;
                 CharId cid = payload.char_id;
                 for (CharPair& cd : char_keys)
                 {
-                    if (cd.key.char_id == cid)
+                    if (cd.key.account_id == aid &&
+                        cd.key.char_id == cid)
                     {
+                        cd.key = payload.char_key;
                         *cd.data = payload.char_data;
                         break;
                     }
@@ -2230,6 +2230,10 @@ void parse_frommap(Session *ms)
 
                     char_found->key.account_id = dest_account_id;
                     char_found->key.char_num = dest_char_num;
+                    // Drop pending logins of this character under the old account.
+                    for (AuthFifoEntry& afi : auth_fifo)
+                        if (afi.char_id == char_found->key.char_id)
+                            afi.delflag = 1;
                     mmo_char_sync();
 
                     fixed_18.error = 0; // success

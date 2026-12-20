@@ -922,9 +922,6 @@ bool inter_party_move_character(AccountId account_id, CharName name,
             return false;
 
         p->member[found].account_id = new_account_id;
-        // The map server disconnects the moved character, but its logout
-        // notice still carries the old account id and would not match.
-        p->member[found].online = 0;
         mapif_party_info(nullptr, p);
         return true;
     }

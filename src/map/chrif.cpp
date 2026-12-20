@@ -756,22 +756,11 @@ int chrif_setcharaccount_answer(Session *, const Packet_Fixed<0x2b18>& fixed)
                 break;
         }
         clif_displaymessage(sd->sess, output);
-        if (fixed.error == 0)
-        {
-            // Disconnect the affected character now that their account has changed
-            dumb_ptr<map_session_data> target_sd = map_nick2sd(char_name);
-            if (target_sd)
-            {
-                target_sd->login_id1++;
-                if (target_sd != sd)
-                    clif_displaymessage(target_sd->sess, output);
-                clif_setwaitclose(target_sd->sess);
-            }
-        }
     }
     else
     {
-        PRINTF("chrif_setcharaccount_answer failed because the requesting player is not online.\n"_fmt);
+        PRINTF("setcharaccount: result for '%s' could not be delivered, requesting GM is offline (error %d).\n"_fmt,
+                fixed.char_name, fixed.error);
     }
 
     return 0;

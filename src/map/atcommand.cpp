@@ -5792,10 +5792,25 @@ ATCE atcommand_setcharaccount(Session *s, dumb_ptr<map_session_data> sd,
         return ATCE::RANGE;
     }
 
-    // Send request to character server to move character to new account
-    chrif_setcharaccount(sd->status_key.account_id, character, dest_account_id);
+    if (target_sd->state.waitingdisconnect)
+    {
+        clif_displaymessage(s, "Character is changing map server, try again later."_s);
+        return ATCE::EXIST;
+    }
 
-    clif_displaymessage(s, "Character account change request sent to char-server."_s);
+    if (target_sd->setcharaccount_dest)
+    {
+        clif_displaymessage(s, "A character account change is already pending for this character."_s);
+        return ATCE::EXIST;
+    }
+
+    target_sd->setcharaccount_dest = dest_account_id;
+    target_sd->setcharaccount_gm = sd->status_key.account_id;
+
+    if (target_sd != sd)
+        clif_displaymessage(s, STRPRINTF("Character will be moved to account id %d when it has disconnected."_fmt, dest_account_id));
+    clif_displaymessage(target_sd->sess, "Your character is being moved to another account. You will be disconnected."_s);
+    clif_setwaitclose(target_sd->sess);
     return ATCE::OKAY;
 }
 

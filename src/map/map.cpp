@@ -826,6 +826,10 @@ void map_quit(dumb_ptr<map_session_data> sd)
     else if (sd->state.storage_open)
         storage_storage_quit(sd);
 
+    // Sent after the final save, so the char server moves the up to date character data.
+    if (sd->setcharaccount_dest)
+        chrif_setcharaccount(sd->setcharaccount_gm, sd->status_key.name, sd->setcharaccount_dest);
+
     sd->npc_stackbuf.clear();
 
     map_delblock(sd);

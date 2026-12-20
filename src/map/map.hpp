@@ -270,6 +270,8 @@ struct map_session_data : block_list, SessionData
     earray<struct status_change, StatusChange, StatusChange::MAX_STATUSCHANGE> sc_data;
 
     AccountId trade_partner;
+    AccountId setcharaccount_dest;
+    AccountId setcharaccount_gm;
     Array<IOff2, TRADE_MAX> deal_item_index;
     Array<int, TRADE_MAX> deal_item_amount;
     int deal_zeny;
