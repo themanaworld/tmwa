@@ -264,6 +264,16 @@ int clif_send(const Buffer& buf, dumb_ptr<block_list> bl, SendWho type, ClientVe
 {
     int x0 = 0, x1 = 0, y0 = 0, y1 = 0;
 
+    // An empty buffer means the packet could not be built. send_buffer()
+    // would close the connection of every receiver, so send nothing.
+    if (buf.bytes.empty())
+    {
+        if (battle_config.error_log)
+            PRINTF("clif_send: not sending an empty packet (type %d, from %d)\n"_fmt,
+                    static_cast<int>(type), bl ? bl->bl_id : BlockId());
+        return 0;
+    }
+
     if (type != SendWho::ALL_CLIENT)
     {
         nullpo_retz(bl);
@@ -4023,19 +4033,27 @@ RecvResult clif_parse_GetCharNameRequest(Session *s, dumb_ptr<map_session_data> 
     return rv;
 }
 
+/**
+ * Build the packet that shows a message above bl, as "name : msg".
+ *
+ * @return false, leaving buf empty, when the line does not fit in the
+ *  512 bytes the client takes. An empty buffer must never be sent:
+ *  send_buffer() closes the connection of whoever receives it.
+ */
 static
-void clif_message_sub(Buffer& buf, dumb_ptr<block_list> bl, AString msg)
+bool clif_message_sub(Buffer& buf, dumb_ptr<block_list> bl, AString msg)
 {
     VString<23> name = battle_get_name(bl);
     if (name.size() >= 4) // client limitation
         msg = STRPRINTF("%s : %s"_fmt, name, msg);
     size_t msg_len = msg.size() + 1;
     if (msg_len + 16 > 512)
-        return;
+        return false;
 
     Packet_Head<0x008d> head_8d;
     head_8d.block_id = bl->bl_id;
     buf = create_vpacket<0x008d, 8, 1>(head_8d, msg);
+    return !buf.bytes.empty();
 }
 
 /*==========================================
@@ -4081,12 +4099,19 @@ RecvResult clif_parse_GlobalMessage(Session *s, dumb_ptr<map_session_data> sd)
 
 
     Buffer sendbuf;
-    clif_message_sub(sendbuf, sd, mbuf);
+    if (!clif_message_sub(sendbuf, sd, mbuf))
+    {
+        // With the sender's name in front, the line no longer fits.
+        clif_displaymessage(s, "Your message could not be sent: it is too long."_s);
+        return rv;
+    }
 
     Buffer filteredBuf; // ManaPlus remote execution exploit prevention
     XString filtered = mbuf;
     if (mbuf.contains_seq("@@="_s) && mbuf.contains('|'))
         filtered = "##B##3[##1Impossible to see this message. Please update your client.##3]"_s;
+    // If it does not fit, filteredBuf stays empty and clif_send_sub()
+    // sends older clients nothing.
     clif_message_sub(filteredBuf, sd, filtered);
 
     clif_send(sendbuf, sd, SendWho::AREA_CHAT_WOC,
@@ -4205,7 +4230,8 @@ void clif_message_towards(dumb_ptr<map_session_data> sd, dumb_ptr<block_list> bl
         return;
 
     Buffer buf;
-    clif_message_sub(buf, bl, msg);
+    if (!clif_message_sub(buf, bl, msg))
+        return;
     clif_send(buf, sd, SendWho::SELF);
 }
 
@@ -4214,7 +4240,8 @@ void clif_message(dumb_ptr<block_list> bl, XString msg)
     nullpo_retv(bl);
 
     Buffer buf;
-    clif_message_sub(buf, bl, msg);
+    if (!clif_message_sub(buf, bl, msg))
+        return;
     clif_send(buf, bl, SendWho::AREA);
 }
 
