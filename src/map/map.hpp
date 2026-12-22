@@ -130,6 +130,16 @@ enum class AutoMod
     autokick,
 };
 
+enum class TradeState : uint8_t
+{
+    NONE,
+    REQUEST_SENT,
+    REQUEST_RECEIVED,
+    OPEN,
+    LOCKED,
+    COMMITTED,
+};
+
 struct map_session_data : block_list, SessionData
 {
     struct
@@ -270,13 +280,10 @@ struct map_session_data : block_list, SessionData
     earray<struct status_change, StatusChange, StatusChange::MAX_STATUSCHANGE> sc_data;
 
     AccountId trade_partner;
-    // While a trade request waits for its answer: 1 on the player who sent it,
-    // 2 on the player who was asked. 0 once the trade is open, or with no trade.
-    short trade_pending;
     Array<IOff2, TRADE_MAX> deal_item_index;
     Array<int, TRADE_MAX> deal_item_amount;
     int deal_zeny;
-    short deal_locked;
+    TradeState trade_state;
 
     int party_sent;
     PartyId party_invite;

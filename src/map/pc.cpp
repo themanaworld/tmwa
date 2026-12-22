@@ -858,9 +858,8 @@ int pc_authok(AccountId id, int login_id2, ClientVersion client_version,
     // sd->attacktimer = nullptr;
     // sd->invincible_timer = nullptr;
 
-    sd->deal_locked = 0;
+    sd->trade_state = TradeState::NONE;
     sd->trade_partner = AccountId();
-    sd->trade_pending = 0;
 
     sd->inchealhptick = interval_t::zero();
     sd->inchealsptick = interval_t::zero();

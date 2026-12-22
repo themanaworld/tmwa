@@ -41,20 +41,6 @@ namespace tmwa
 {
 namespace map
 {
-// Forgets what a player had put into a trade offer. Only for a player that
-// has no open trade: nothing was handed to the client, so nothing to give back.
-static
-void trade_clear_offer(dumb_ptr<map_session_data> sd)
-{
-    for (int trade_i = 0; trade_i < TRADE_MAX; trade_i++)
-    {
-        sd->deal_item_index[trade_i] = IOff2::from(0);
-        sd->deal_item_amount[trade_i] = 0;
-    }
-    sd->deal_zeny = 0;
-    sd->deal_locked = 0;
-}
-
 /*==========================================
  * 取引要請を相手に送る
  *------------------------------------------
@@ -97,13 +83,16 @@ void trade_traderequest(dumb_ptr<map_session_data> sd, BlockId target_id)
             }
             else if (sd != target_sd)
             {
-                // Every trade starts with empty offers.
-                trade_clear_offer(sd);
-                trade_clear_offer(target_sd);
+                for (auto player : {sd, target_sd})
+                {
+                    player->deal_item_index = {};
+                    player->deal_item_amount = {};
+                    player->deal_zeny = 0;
+                }
+                sd->trade_state = TradeState::REQUEST_SENT;
+                target_sd->trade_state = TradeState::REQUEST_RECEIVED;
                 target_sd->trade_partner = sd->status_key.account_id;
                 sd->trade_partner = target_sd->status_key.account_id;
-                sd->trade_pending = 1;
-                target_sd->trade_pending = 2;
                 clif_traderequest(target_sd, sd->status_key.name);
             }
         }
@@ -114,38 +103,35 @@ void trade_traderequest(dumb_ptr<map_session_data> sd, BlockId target_id)
     }
 }
 
+static
+void trade_unlink(dumb_ptr<map_session_data> sd, dumb_ptr<map_session_data> target_sd)
+{
+    sd->trade_state = target_sd->trade_state = TradeState::NONE;
+    sd->trade_partner = target_sd->trade_partner = AccountId();
+}
+
 /*==========================================
  * 取引要請
  *------------------------------------------
  */
 void trade_tradeack(dumb_ptr<map_session_data> sd, int type)
 {
-    dumb_ptr<map_session_data> target_sd;
     nullpo_retv(sd);
 
-    // Only the player who was asked answers, and only while the request waits:
-    // 3 accepts, 4 declines. Anything else is ignored: the requester answering
-    // for the other player, a second answer, an answer during an open trade
-    // (which used to end it while leaving the offers behind for a later trade),
-    // or any other type.
-    if (sd->trade_pending != 2 || (type != 3 && type != 4))
+    if (sd->trade_state != TradeState::REQUEST_RECEIVED || (type != 3 && type != 4))
         return;
 
-    if ((target_sd = map_id2sd(account_to_block(sd->trade_partner))) != nullptr
-        && target_sd->trade_partner == sd->status_key.account_id
-        && target_sd->trade_pending == 1)
+    auto target_sd = map_id2sd(account_to_block(sd->trade_partner));
+    if (target_sd && target_sd->trade_partner == sd->status_key.account_id
+        && target_sd->trade_state == TradeState::REQUEST_SENT)
     {
         clif_tradestart(target_sd, type);
         clif_tradestart(sd, type);
-        sd->trade_pending = 0;
-        target_sd->trade_pending = 0;
-        if (type == 4)
-        {                       // Decline: nothing of the request stays
-            trade_clear_offer(sd);
-            sd->trade_partner = AccountId();
-            trade_clear_offer(target_sd);
-            target_sd->trade_partner = AccountId();
-        }
+        if (type == 3)
+            sd->trade_state = target_sd->trade_state = TradeState::OPEN;
+        else
+            trade_unlink(sd, target_sd);
+
         if (sd->npc_id)
             npc_event_dequeue(sd);
         if (target_sd->npc_id)
@@ -171,8 +157,8 @@ void trade_tradeadditem(dumb_ptr<map_session_data> sd, IOff2 index, int amount)
 
     nullpo_retv(sd);
 
-    if (((target_sd = map_id2sd(account_to_block(sd->trade_partner))) != nullptr)
-        && (sd->deal_locked < 1) && !sd->trade_pending)
+    if (sd->trade_state == TradeState::OPEN
+        && (target_sd = map_id2sd(account_to_block(sd->trade_partner))) != nullptr)
     {
         if (!index.ok())
         {
@@ -303,8 +289,8 @@ void trade_tradeok(dumb_ptr<map_session_data> sd)
 
     nullpo_retv(sd);
 
-    if (sd->trade_pending)
-        return;                 // the request has not been accepted yet
+    if (sd->trade_state != TradeState::OPEN)
+        return;
 
     for (trade_i = 0; trade_i < TRADE_MAX; trade_i++)
     {
@@ -323,7 +309,7 @@ void trade_tradeok(dumb_ptr<map_session_data> sd)
 
     if ((target_sd = map_id2sd(account_to_block(sd->trade_partner))) != nullptr)
     {
-        sd->deal_locked = 1;
+        sd->trade_state = TradeState::LOCKED;
         clif_tradeitemok(sd, IOff2::from(0), 0, 0);
         clif_tradedeal_lock(sd, 0);
         clif_tradedeal_lock(target_sd, 1);
@@ -376,12 +362,7 @@ void trade_tradecancel(dumb_ptr<map_session_data> sd)
             clif_updatestatus(target_sd, SP::ZENY);
             target_sd->deal_zeny = 0;
         }
-        sd->deal_locked = 0;
-        sd->trade_partner = AccountId();
-        sd->trade_pending = 0;
-        target_sd->deal_locked = 0;
-        target_sd->trade_partner = AccountId();
-        target_sd->trade_pending = 0;
+        trade_unlink(sd, target_sd);
         clif_tradecancelled(sd);
         clif_tradecancelled(target_sd);
     }
@@ -398,21 +379,17 @@ void trade_tradecommit(dumb_ptr<map_session_data> sd)
 
     nullpo_retv(sd);
 
-    if (sd->trade_pending)
-        return;                 // the request has not been accepted yet
-
-    if ((target_sd = map_id2sd(account_to_block(sd->trade_partner))) != nullptr)
+    if (sd->trade_state == TradeState::LOCKED
+        && (target_sd = map_id2sd(account_to_block(sd->trade_partner))) != nullptr)
     {
         MAP_LOG_PC(sd, " TRADECOMMIT WITH %d GIVE %d GET %d"_fmt,
                 target_sd->status_key.char_id, sd->deal_zeny,
                 target_sd->deal_zeny);
-        if ((sd->deal_locked >= 1) && (target_sd->deal_locked >= 1))
-        {                       // both have pressed 'ok'
-            if (sd->deal_locked < 2)
-            {
-                sd->deal_locked = 2;
-            }                   // set locked to 2
-            if (target_sd->deal_locked == 2)
+        if (target_sd->trade_state == TradeState::LOCKED
+            || target_sd->trade_state == TradeState::COMMITTED)
+        {
+            sd->trade_state = TradeState::COMMITTED;
+            if (target_sd->trade_state == TradeState::COMMITTED)
             {                   // the other one pressed 'trade' too
                 if (sd->deal_zeny > sd->status.zeny)
                 {
@@ -428,8 +405,7 @@ void trade_tradecommit(dumb_ptr<map_session_data> sd)
                     MAP_LOG_PC(sd, " TRADECANCEL"_fmt);
                     return;
                 }
-                sd->trade_partner = AccountId();
-                target_sd->trade_partner = AccountId();
+                trade_unlink(sd, target_sd);
                 for (trade_i = 0; trade_i < TRADE_MAX; trade_i++)
                 {
                     if (sd->deal_item_amount[trade_i] != 0)
@@ -486,8 +462,6 @@ void trade_tradecommit(dumb_ptr<map_session_data> sd)
                     sd->status.zeny += deal;
                     clif_updatestatus(sd, SP::ZENY);
                 }
-                sd->deal_locked = 0;
-                target_sd->deal_locked = 0;
                 clif_tradecompleted(sd, 0);
                 clif_tradecompleted(target_sd, 0);
                 MAP_LOG_PC(sd, " TRADEOK"_fmt);
@@ -509,7 +483,7 @@ void trade_verifyzeny(dumb_ptr<map_session_data> sd)
     {
         if (sd->deal_zeny > sd->status.zeny)
         {
-            if (sd->deal_locked < 1)
+            if (sd->trade_state == TradeState::OPEN)
                 trade_tradeadditem(sd, IOff2::from(0), sd->status.zeny);    // Fix money ammount
             else
                 trade_tradecancel(sd); // Or cancel the trade if we can't fix it
