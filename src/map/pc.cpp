@@ -2464,7 +2464,7 @@ int pc_setpos(dumb_ptr<map_session_data> sd,
         party_reply_invite(sd, sd->party_invite_account, 0);
 
     skill_castcancel(sd, 0);  //詠唱中断 | The singing is interrupted
-    pc_stop_walking(sd, 0);    //歩行中断 | Walking interruption
+    pc_stop_walking(sd, WalkStop::ZERO);    //歩行中断 | Walking interruption
     pc_stopattack(sd);         //攻撃中断 | Attack Interruption
 
     if (pc_issit(sd))
@@ -2632,7 +2632,7 @@ void pc_walk(TimerData *, tick_t tick, BlockId id, unsigned char data)
         y = sd->bl_y;
         if (bool(map_getcell(sd->bl_m, x, y) & MapCell::UNWALKABLE))
         {
-            pc_stop_walking(sd, 1);
+            pc_stop_walking(sd, WalkStop::FIXPOS);
             return;
         }
         sd->dir = sd->head_dir = sd->walkpath.path[sd->walkpath.path_pos];
@@ -2659,7 +2659,7 @@ void pc_walk(TimerData *, tick_t tick, BlockId id, unsigned char data)
                     {
                     case AutoMod::autoblock:
                         clif_update_collision(sd, x + dx, y + dy, x + dx, y + dy, sd->bl_m->name_, 5); // BlockType::PLAYERWALL
-                        pc_stop_walking(sd, 1);
+                        pc_stop_walking(sd, WalkStop::FIXPOS);
                         // clif_changemap(sd, sd->mapname_, x, y); <= FIXME: crashes manaplus!
                         pc_setpos(sd, sd->mapname_, x, y, BeingRemoveWhy::WARPED);
                         return;
@@ -2806,7 +2806,7 @@ int pc_walktoxy(dumb_ptr<map_session_data> sd, int x, int y)
  * Walk stop
  *------------------------------------------
  */
-int pc_stop_walking(dumb_ptr<map_session_data> sd, int type)
+int pc_stop_walking(dumb_ptr<map_session_data> sd, WalkStop type)
 {
     nullpo_retz(sd);
 
@@ -2815,9 +2815,9 @@ int pc_stop_walking(dumb_ptr<map_session_data> sd, int type)
     sd->walkpath.path_len = 0;
     sd->to_x = sd->bl_x;
     sd->to_y = sd->bl_y;
-    if (type & 0x01)
+    if (bool(type & WalkStop::FIXPOS))
         clif_fixpos(sd);
-    if (type & 0x02)
+    if (bool(type & WalkStop::DMOTION))
     {
         tick_t tick = gettick();
         interval_t delay = battle_get_dmotion(sd);
@@ -2932,7 +2932,7 @@ void pc_attack_timer(TimerData *, tick_t tick, BlockId id)
             sd->dir = sd->head_dir = map_calc_dir(sd, bl->bl_x, bl->bl_y);
 
         if (sd->walktimer)
-            pc_stop_walking(sd, 1);
+            pc_stop_walking(sd, WalkStop::FIXPOS);
 
         // call_spell_event_script
         argrec_t arg[1] =
@@ -2980,11 +2980,11 @@ void pc_attack_timer(TimerData *, tick_t tick, BlockId id)
                 sd->dir = sd->head_dir = map_calc_dir(sd, bl->bl_x, bl->bl_y);  //向き設定 | Orientation setting
 
             if (sd->walktimer)
-                pc_stop_walking(sd, 1);
+                pc_stop_walking(sd, WalkStop::FIXPOS);
 
             {
                 MapBlockLock lock;
-                pc_stop_walking(sd, 0);
+                pc_stop_walking(sd, WalkStop::ZERO);
                 sd->attacktarget_lv = battle_weapon_attack(sd, bl, tick);
                 sd->attackabletime = tick + (sd->aspd * 2);
             }
@@ -3542,7 +3542,7 @@ int pc_damage(dumb_ptr<block_list> src, dumb_ptr<map_session_data> sd,
     else
         MAP_LOG_PC(sd, "INJURED-BY null FOR %d"_fmt, damage);
 
-    pc_stop_walking(sd, 3);
+    pc_stop_walking(sd, WalkStop::FIXPOS | WalkStop::DMOTION);
     //演奏/ダンスの中断 | Performance/Dance Interruptions
     if (damage > sd->status.max_hp >> 2)
         skill_stop_dancing(sd, 0);
@@ -3581,7 +3581,7 @@ int pc_damage(dumb_ptr<block_list> src, dumb_ptr<map_session_data> sd,
 
     pc_setdead(sd);
 
-    pc_stop_walking(sd, 0);
+    pc_stop_walking(sd, WalkStop::ZERO);
     skill_castcancel(sd, 0);  //詠唱の中止 | Cessation of chanting
     clif_clearchar(sd, BeingRemoveWhy::DEAD);
     pc_setglobalreg(sd, stringish<VarName>("PC_DIE_COUNTER"_s), ++sd->die_counter);  //死にカウンター書き込み | Counter writing to death

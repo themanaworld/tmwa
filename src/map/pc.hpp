@@ -90,7 +90,7 @@ int pc_checkskill(dumb_ptr<map_session_data> sd, SkillID skill_id);
 IOff0 pc_checkequip(dumb_ptr<map_session_data> sd, EPOS pos);
 
 int pc_walktoxy(dumb_ptr<map_session_data>, int, int);
-int pc_stop_walking(dumb_ptr<map_session_data>, int);
+int pc_stop_walking(dumb_ptr<map_session_data>, WalkStop);
 int pc_setpos(dumb_ptr<map_session_data>, MapName, int, int, BeingRemoveWhy);
 void pc_setsavepoint(dumb_ptr<map_session_data>, MapName, int, int);
 

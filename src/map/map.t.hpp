@@ -179,20 +179,20 @@ using e::MobMode;
 
 namespace e
 {
-/// Flags for mob_stop_walking, describing what to do besides stopping.
-enum class MobStop : uint8_t
+/// Flags for pc_stop_walking and mob_stop_walking.
+enum class WalkStop : uint8_t
 {
     ZERO    = 0x00,
-    /// Resend the mob's position and hp to clients
+    /// Resend the position to clients (also HP for mobs)
     FIXPOS  = 0x01,
-    /// Delay movement by the mob's damage motion
+    /// Apply the damage motion delay
     DMOTION = 0x02,
-    /// Take one step toward the walk target instead of stopping fully
+    /// Take one step toward the walk target instead of stopping fully (mobs only)
     NUDGE   = 0x04,
 };
-ENUM_BITWISE_OPERATORS(MobStop)
+ENUM_BITWISE_OPERATORS(WalkStop)
 }
-using e::MobStop;
+using e::WalkStop;
 
 namespace e
 {

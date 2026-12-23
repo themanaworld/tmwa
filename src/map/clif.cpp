@@ -3853,7 +3853,7 @@ RecvResult clif_parse_WalkToXY(Session *s, dumb_ptr<map_session_data> sd)
 
     if (sd->sc_data[StatusChange::SC_CANTMOVE].timer)
     {
-        pc_stop_walking(sd, 1); // this is a little hack since client is a bit bugged and still moves several tiles and then gets reset to the position where status was triggered with this it only moves 1 pixel or so and gets set back
+        pc_stop_walking(sd, WalkStop::FIXPOS); // this is a little hack since client is a bit bugged and still moves several tiles and then gets reset to the position where status was triggered with this it only moves 1 pixel or so and gets set back
         return rv;
     }
 
@@ -4357,7 +4357,7 @@ RecvResult clif_parse_ActionRequest(Session *s, dumb_ptr<map_session_data> sd)
 
     tick_t tick = gettick();
 
-    pc_stop_walking(sd, 0);
+    pc_stop_walking(sd, WalkStop::ZERO);
     pc_stopattack(sd);
 
     BlockId target_id = fixed.target_id;
@@ -4383,7 +4383,7 @@ RecvResult clif_parse_ActionRequest(Session *s, dumb_ptr<map_session_data> sd)
             pc_attack(sd, target_id, action_type != DamageType::NORMAL);
             break;
         case DamageType::SIT:
-            pc_stop_walking(sd, 1);
+            pc_stop_walking(sd, WalkStop::FIXPOS);
             pc_setsit(sd);
             clif_sitting(s, sd);
             break;

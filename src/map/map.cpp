@@ -812,7 +812,7 @@ void map_quit(dumb_ptr<map_session_data> sd)
     skill_stop_dancing(sd, 1);    // ダンス/演奏中断
 
     skill_status_change_clear(sd, 1); // ステータス異常を解除する
-    pc_stop_walking(sd, 0);
+    pc_stop_walking(sd, WalkStop::ZERO);
     pc_stopattack(sd);
     pc_delinvincibletimer(sd);
 
