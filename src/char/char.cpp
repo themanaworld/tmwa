@@ -1679,6 +1679,14 @@ void parse_frommap(Session *ms)
                 if (rv != RecvResult::Complete)
                     break;
 
+                if (repeat.size() > server[id].maps.size())
+                {
+                    CHAR_LOG_AND_ECHO("Map-Server %d reported %zu maps, limit is %zu. Disconnecting.\n"_fmt,
+                            id, repeat.size(), server[id].maps.size());
+                    rv = RecvResult::Error;
+                    break;
+                }
+
                 for (MapName &foo : server[id].maps)
                     foo = MapName();
 
