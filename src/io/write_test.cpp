@@ -23,6 +23,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 
+#include <vector>
+
 #include "../strings/astring.hpp"
 #include "../strings/mstring.hpp"
 #include "../strings/xstring.hpp"
@@ -58,6 +60,10 @@ public:
     ~PipeWriter()
     {
         rfd.close();
+    }
+    int capacity()
+    {
+        return rfd.fcntl(F_GETPIPE_SZ);
     }
     AString slurp()
     {
@@ -107,34 +113,33 @@ TEST(io, write2)
 
 TEST(io, write3)
 {
-    // TODO see if it's possible to get the real value
-    constexpr size_t PIPE_CAPACITY = 65536;
-    char buf[PIPE_CAPACITY];
-
     PipeWriter pw(false);
     io::WriteFile& wf = pw.wf;
 
-    memset(buf, 'a', sizeof(buf));
-    wf.really_put(buf, 1);
+    const int capacity = pw.capacity();
+    ASSERT_GT(capacity, 0);
+    std::vector<char> buf(capacity, 'b');
+
+    wf.really_put("a", 1);
     EXPECT_EQ(""_s, pw.slurp());
 
-    memset(buf, 'b', sizeof(buf));
-    wf.really_put(buf, sizeof(buf));
+    // Fill the pipe and leave one byte buffered until close.
+    wf.really_put(buf.data(), buf.size());
 
-    // write 1 + PIPE_CAPACITY
-    // read 1 + N + (PIPE_CAPACITY - N)
     size_t remaining;
     {
         AString a = pw.slurp();
+        ASSERT_GT(a.size(), 1u);
+        ASSERT_LE(a.size(), buf.size());
         XString x = a.xslice_t(1);
         EXPECT_EQ(a.front(), 'a');
         EXPECT_EQ(x.front(), 'b');
         EXPECT_EQ(x.back(), 'b');
-        EXPECT_EQ(x, XString(buf, buf + x.size(), nullptr));
-        remaining = sizeof(buf) - x.size();
+        EXPECT_EQ(x, XString(buf.data(), buf.data() + x.size(), nullptr));
+        remaining = buf.size() - x.size();
     }
 
     EXPECT_TRUE(wf.close());
-    EXPECT_EQ(pw.slurp(), XString(buf, buf + remaining, nullptr));
+    EXPECT_EQ(pw.slurp(), XString(buf.data(), buf.data() + remaining, nullptr));
 }
 } // namespace tmwa
